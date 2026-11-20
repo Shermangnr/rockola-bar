@@ -2,7 +2,8 @@
 
 import { useEffect, useState } from "react";
 import { useParams } from "next/navigation";
-import { collection, query, where, onSnapshot, doc, getDoc, Timestamp } from "firebase/firestore";
+// Agregamos deleteDoc y updateDoc para poder cancelar y devolver créditos
+import { collection, query, where, onSnapshot, doc, getDoc, updateDoc, deleteDoc, Timestamp } from "firebase/firestore";
 import { db } from "@/lib/firebase";
 import { INTERVALO_MINUTOS } from "@/lib/creditos";
 import { construirOrdenReproduccion, CancionPendiente } from "@/lib/ordenCola";
@@ -148,6 +149,37 @@ export default function VistaMesa() {
         setAgregandoId(null);
     }
 
+    // ==========================================
+    // NUEVA FUNCIÓN: CANCELAR CANCIÓN Y DEVOLVER CRÉDITO
+    // ==========================================
+    async function cancelarCancion(cancionId: string) {
+        const confirmacion = window.confirm("¿Seguro que deseas cancelar esta canción y recuperar tu crédito?");
+        if (!confirmacion) return;
+
+        const toastId = toast.loading("Cancelando...");
+
+        try {
+            // 1. Eliminar la canción de la cola
+            await deleteDoc(doc(db, "colaCanciones", cancionId));
+
+            // 2. Devolver 1 crédito a la mesa (Buscamos la info fresca por seguridad)
+            const mesaRef = doc(db, "mesas", numeroMesa);
+            const mesaSnap = await getDoc(mesaRef);
+            
+            if (mesaSnap.exists()) {
+                const creditosActuales = mesaSnap.data().creditosDisponibles || 0;
+                await updateDoc(mesaRef, {
+                    creditosDisponibles: creditosActuales + 1
+                });
+            }
+
+            toast.success("Canción cancelada. Crédito devuelto.", { id: toastId });
+        } catch (error) {
+            console.error(error);
+            toast.error("Error al cancelar la canción.", { id: toastId });
+        }
+    }
+
     function formatearTiempo(segundos: number) {
         const min = Math.floor(segundos / 60);
         const seg = segundos % 60;
@@ -178,11 +210,10 @@ export default function VistaMesa() {
         <div className="min-h-screen bg-[#0f0f11] text-white font-sans max-w-md mx-auto relative pb-24">
             <Toaster position="top-center" richColors theme="dark" />
 
-            {/* HEADER FIJO (STICKY) CON EFECTO VIDRIO */}
+            {/* HEADER FIJO (STICKY) */}
             <div className="sticky top-0 z-50 bg-[#0f0f11]/60 backdrop-blur-xl px-4 pt-4 pb-3 border-b border-white/5 shadow-md">
                 <header className="flex justify-between items-center">
                     <div className="flex items-center gap-3">
-                        {/* LOGO CENTRADO Y AJUSTADO */}
                         <div className="w-12 h-12 rounded-full border border-yellow-500/50 overflow-hidden shrink-0 flex items-center justify-center bg-[#0f0f11]">
                             <img 
                                 src="/logo-la-oficina.jpg" 
@@ -302,6 +333,8 @@ export default function VistaMesa() {
                         <div className="flex flex-col gap-3">
                             {cola.slice(0, 10).map((c, index) => {
                                 const isFirst = index === 0;
+                                const esMia = c.mesaId === numeroMesa; // Validamos si la canción es de esta mesa
+
                                 return (
                                     <div 
                                         key={c.id} 
@@ -324,11 +357,20 @@ export default function VistaMesa() {
                                                 {c.genero} • Pedida por Mesa {c.mesaId}
                                             </p>
                                         </div>
-                                        {isFirst && (
+                                        
+                                        {/* RENDERIZADO DE BOTONES: Siguiente vs Cancelar */}
+                                        {isFirst ? (
                                             <span className="text-[10px] bg-yellow-500 text-black px-2 py-1 rounded font-bold shrink-0">
                                                 #1 Siguiente
                                             </span>
-                                        )}
+                                        ) : esMia ? (
+                                            <button 
+                                                onClick={() => cancelarCancion(c.id)}
+                                                className="text-[10px] bg-red-500/10 text-red-500 hover:bg-red-500 hover:text-white border border-red-500/20 px-2 py-1.5 rounded font-bold shrink-0 transition-colors"
+                                            >
+                                                ✕ Cancelar
+                                            </button>
+                                        ) : null}
                                     </div>
                                 );
                             })}

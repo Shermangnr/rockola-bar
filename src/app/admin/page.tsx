@@ -1,26 +1,15 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { collection, query, onSnapshot, doc, updateDoc, deleteDoc, writeBatch, orderBy, setDoc, serverTimestamp } from "firebase/firestore";
+import { collection, query, onSnapshot, doc, updateDoc, deleteDoc, writeBatch, orderBy, setDoc, serverTimestamp, addDoc } from "firebase/firestore";
 import { signInWithEmailAndPassword, onAuthStateChanged, signOut, User } from "firebase/auth";
 import { auth, db } from "@/lib/firebase";
 import Swal from "sweetalert2";
 
-interface Mesa {
-  id: string;
-  numero: number;
-  creditosDisponibles: number;
-}
-
-interface Cancion {
-  id: string;
-  titulo: string;
-  artista: string;
-  genero: string;
-  mesaId: string;
-  estado: "pendiente" | "reproducida" | "error";
-  creadaEn: any;
-}
+interface Mesa { id: string; numero: number; creditosDisponibles: number; }
+interface Cancion { id: string; titulo: string; artista: string; genero: string; mesaId: string; estado: "pendiente" | "reproducida" | "error"; creadaEn: any; }
+interface Publicidad { activa: boolean; imagen: string | null; }
+interface VideoYoutube { id: string; titulo: string; canal: string; miniatura: string; }
 
 export default function PanelAdmin() {
   const [usuario, setUsuario] = useState<User | null>(null);
@@ -30,6 +19,12 @@ export default function PanelAdmin() {
 
   const [mesas, setMesas] = useState<Mesa[]>([]);
   const [canciones, setCanciones] = useState<Cancion[]>([]);
+  const [publicidad, setPublicidad] = useState<Publicidad | null>(null);
+  
+  const [autoDjActivo, setAutoDjActivo] = useState(false);
+  const [busquedaDj, setBusquedaDj] = useState("");
+  const [resultadosDj, setResultadosDj] = useState<VideoYoutube[]>([]);
+  const [buscandoDj, setBuscandoDj] = useState(false);
 
   useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, (user) => {
@@ -55,85 +50,55 @@ export default function PanelAdmin() {
       setCanciones(cs);
     });
 
-    return () => {
-      unsubMesas();
-      unsubCanciones();
-    };
+    const unsubPub = onSnapshot(doc(db, "sistema", "publicidad"), (docSnap) => {
+      if (docSnap.exists()) setPublicidad(docSnap.data() as Publicidad);
+    });
+
+    const unsubConfig = onSnapshot(doc(db, "sistema", "configuracion"), (docSnap) => {
+      if (docSnap.exists()) setAutoDjActivo(docSnap.data().autoDjActivo || false);
+    });
+
+    return () => { unsubMesas(); unsubCanciones(); unsubPub(); unsubConfig(); };
   }, [usuario]);
 
   async function login(e: React.FormEvent) {
     e.preventDefault();
-    try {
-      await signInWithEmailAndPassword(auth, email, password);
-    } catch (error) {
-      Swal.fire({ title: "Error", text: "Credenciales incorrectas", icon: "error", background: "#1a1a1c", color: "#fff" });
-    }
+    try { await signInWithEmailAndPassword(auth, email, password); } 
+    catch (error) { Swal.fire({ title: "Error", text: "Credenciales incorrectas", icon: "error", background: "#1a1a1c", color: "#fff" }); }
   }
 
-  async function logout() {
-    await signOut(auth);
-  }
+  async function logout() { await signOut(auth); }
 
   // ================== GESTIÓN DE MESAS ==================
 
   async function crearNuevaMesa() {
     const { value: numeroStr } = await Swal.fire({
-      title: "Crear Nueva Mesa",
-      input: "number",
-      inputLabel: "Ingresa el número de la mesa",
-      inputPlaceholder: "Ej: 4",
-      showCancelButton: true,
-      confirmButtonText: "Crear Mesa",
-      cancelButtonText: "Cancelar",
-      background: "#1a1a1c",
-      color: "#fff",
-      confirmButtonColor: "#eab308",
-      cancelButtonColor: "#262626",
+      title: "Crear Nueva Mesa", input: "number", inputLabel: "Ingresa el número de la mesa", inputPlaceholder: "Ej: 4",
+      showCancelButton: true, confirmButtonText: "Crear Mesa", cancelButtonText: "Cancelar", background: "#1a1a1c", color: "#fff", confirmButtonColor: "#eab308", cancelButtonColor: "#262626",
       inputValidator: (value) => {
         if (!value) return "Debes ingresar un número";
-        const num = parseInt(value);
-        if (num <= 0) return "El número debe ser mayor a 0";
-        if (mesas.some(m => m.numero === num)) return "¡Esta mesa ya existe!";
+        if (parseInt(value) <= 0) return "El número debe ser mayor a 0";
+        if (mesas.some(m => m.numero === parseInt(value))) return "¡Esta mesa ya existe!";
       }
     });
-
     if (numeroStr) {
-      const numero = parseInt(numeroStr);
       try {
-        // Usamos setDoc para que el ID del documento sea exactamente el número de la mesa
-        await setDoc(doc(db, "mesas", String(numero)), {
-          numero: numero,
-          creditosDisponibles: 0,
-          ventanaInicio: serverTimestamp()
-        });
+        await setDoc(doc(db, "mesas", String(parseInt(numeroStr))), { numero: parseInt(numeroStr), creditosDisponibles: 0, ventanaInicio: serverTimestamp() });
         Swal.fire({ title: "¡Mesa Creada!", icon: "success", timer: 1500, showConfirmButton: false, background: "#1a1a1c", color: "#fff" });
-      } catch (error) {
-        Swal.fire({ title: "Error", text: "No se pudo crear la mesa.", icon: "error", background: "#1a1a1c", color: "#fff" });
-      }
+      } catch (error) { Swal.fire({ title: "Error", text: "No se pudo crear la mesa.", icon: "error", background: "#1a1a1c", color: "#fff" }); }
     }
   }
 
   async function eliminarMesa(mesaId: string, numero: number) {
     const confirmar = await Swal.fire({
-      title: `¿Eliminar Mesa ${numero}?`,
-      text: "Se borrará su acceso y sus créditos disponibles. Las canciones que ya pidió seguirán en la cola.",
-      icon: "warning",
-      showCancelButton: true,
-      confirmButtonColor: "#ff4d4f",
-      cancelButtonColor: "#262626",
-      background: "#1a1a1c",
-      color: "#fff",
-      confirmButtonText: "Sí, eliminar",
-      cancelButtonText: "Cancelar"
+      title: `¿Eliminar Mesa ${numero}?`, text: "Se borrará su acceso y sus créditos disponibles.", icon: "warning",
+      showCancelButton: true, confirmButtonColor: "#ff4d4f", cancelButtonColor: "#262626", background: "#1a1a1c", color: "#fff", confirmButtonText: "Sí, eliminar", cancelButtonText: "Cancelar"
     });
-
-    if (!confirmar.isConfirmed) return;
-
-    try {
-      await deleteDoc(doc(db, "mesas", mesaId));
-      Swal.fire({ title: "¡Mesa eliminada!", icon: "success", timer: 1500, showConfirmButton: false, background: "#1a1a1c", color: "#fff" });
-    } catch (error) {
-      Swal.fire({ title: "Error", text: "Hubo un problema al eliminar la mesa.", icon: "error", background: "#1a1a1c", color: "#fff" });
+    if (confirmar.isConfirmed) {
+      try {
+        await deleteDoc(doc(db, "mesas", mesaId));
+        Swal.fire({ title: "¡Mesa eliminada!", icon: "success", timer: 1500, showConfirmButton: false, background: "#1a1a1c", color: "#fff" });
+      } catch (error) { Swal.fire({ title: "Error", text: "Hubo un problema al eliminar.", icon: "error", background: "#1a1a1c", color: "#fff" }); }
     }
   }
 
@@ -141,184 +106,117 @@ export default function PanelAdmin() {
     const ref = doc(db, "mesas", mesaId);
     const mesa = mesas.find((m) => m.id === mesaId);
     if (!mesa) return;
-
-    const nuevoValor = Math.max(0, mesa.creditosDisponibles + cantidad);
-    await updateDoc(ref, { creditosDisponibles: nuevoValor });
+    await updateDoc(ref, { creditosDisponibles: Math.max(0, mesa.creditosDisponibles + cantidad) });
   }
 
-  // ================== GESTIÓN DE CANCIONES ==================
+  // ================== GESTIÓN DE CANCIONES Y AUTO-DJ ==================
+
+  async function buscarVideosDj() {
+    if (!busquedaDj.trim()) return;
+    setBuscandoDj(true);
+    setResultadosDj([]);
+    try {
+      const res = await fetch(`/api/buscar-canciones?q=${encodeURIComponent(busquedaDj)}`);
+      const data = await res.json();
+      if (res.ok) setResultadosDj(data.videos);
+    } catch (error) { console.error(error); }
+    setBuscandoDj(false);
+  }
+
+  // NUEVA LÓGICA DJ: Escribe directo a la DB sin pasar por validación de API
+  async function agregarCancionDj(video: VideoYoutube) {
+    Swal.fire({ title: "Agregando...", background: "#1a1a1c", color: "#fff", didOpen: () => Swal.showLoading() });
+    try {
+      await addDoc(collection(db, "colaCanciones"), {
+        titulo: video.titulo,
+        artista: video.canal,
+        genero: "Selección DJ",
+        mesaId: "DJ",
+        youtubeVideoId: video.id,
+        estado: "pendiente",
+        creadaEn: serverTimestamp()
+      });
+      Swal.fire({ title: "Agregada", icon: "success", timer: 1500, showConfirmButton: false, background: "#1a1a1c", color: "#fff" });
+      setBusquedaDj("");
+      setResultadosDj([]);
+    } catch (error) {
+      Swal.fire({ title: "Error", text: "No se pudo agregar la canción.", icon: "error", background: "#1a1a1c", color: "#fff" });
+    }
+  }
 
   async function eliminarCancion(cancionId: string) {
-    const confirmar = await Swal.fire({
-      title: "¿Eliminar canción?",
-      text: "Desaparecerá de la cola definitivamente.",
-      icon: "warning",
-      showCancelButton: true,
-      confirmButtonColor: "#ff4d4f",
-      cancelButtonColor: "#262626",
-      background: "#1a1a1c",
-      color: "#fff",
-      confirmButtonText: "Sí, eliminar",
-      cancelButtonText: "Cancelar"
-    });
-
-    if (!confirmar.isConfirmed) return;
-
-    try {
-      await deleteDoc(doc(db, "colaCanciones", cancionId));
-      Swal.fire({
-        title: "¡Eliminada!",
-        icon: "success",
-        timer: 1500,
-        showConfirmButton: false,
-        background: "#1a1a1c",
-        color: "#fff",
-      });
-    } catch (error) {
-      Swal.fire({ title: "Error", text: "Hubo un problema.", icon: "error", background: "#1a1a1c", color: "#fff" });
-    }
+    await deleteDoc(doc(db, "colaCanciones", cancionId));
   }
 
   async function limpiarHistorial() {
     const confirmar = await Swal.fire({
-      title: "¿Limpiar historial?",
-      text: "Se borrarán todas las canciones reproducidas o con error.",
-      icon: "question",
-      showCancelButton: true,
-      confirmButtonColor: "#ff4d4f",
-      cancelButtonColor: "#262626",
-      background: "#1a1a1c",
-      color: "#fff",
-      confirmButtonText: "🧹 Sí, limpiar todo",
-      cancelButtonText: "Cancelar"
+      title: "¿Limpiar historial?", text: "Se borrarán todas las canciones reproducidas o con error.", icon: "question",
+      showCancelButton: true, confirmButtonColor: "#ff4d4f", cancelButtonColor: "#262626", background: "#1a1a1c", color: "#fff", confirmButtonText: "🧹 Sí, limpiar todo", cancelButtonText: "Cancelar"
     });
-
     if (!confirmar.isConfirmed) return;
-
     try {
       const batch = writeBatch(db);
       const reproducidas = canciones.filter(c => c.estado === "reproducida" || c.estado === "error");
-
-      if (reproducidas.length === 0) {
-        Swal.fire({ title: "Nada que limpiar", text: "No hay canciones en el historial.", icon: "info", background: "#1a1a1c", color: "#fff" });
-        return;
-      }
-
       reproducidas.forEach(c => batch.delete(doc(db, "colaCanciones", c.id)));
       await batch.commit();
-      
-      Swal.fire({ title: "¡Historial limpio!", icon: "success", timer: 1500, showConfirmButton: false, background: "#1a1a1c", color: "#fff" });
-    } catch (error) {
-      Swal.fire({ title: "Error", text: "Error al limpiar.", icon: "error", background: "#1a1a1c", color: "#fff" });
-    }
+      Swal.fire({ title: "¡Limpio!", icon: "success", timer: 1500, showConfirmButton: false, background: "#1a1a1c", color: "#fff" });
+    } catch (error) { Swal.fire({ title: "Error", text: "Error al limpiar.", icon: "error", background: "#1a1a1c", color: "#fff" }); }
   }
 
-  if (cargandoAuth) {
-    return (
-      <div className="flex flex-col items-center justify-center min-h-screen bg-[#0a0a0a] font-sans">
-        <div className="w-10 h-10 border-4 border-neutral-800 border-l-yellow-500 rounded-full animate-spin mb-4" />
-        <p className="text-neutral-400 text-lg">Cargando terminal...</p>
-      </div>
-    );
+  async function toggleAutoDj() {
+    try {
+      await setDoc(doc(db, "sistema", "configuracion"), { autoDjActivo: !autoDjActivo }, { merge: true });
+    } catch (error) { Swal.fire({ title: "Error", text: "No se pudo cambiar el estado.", icon: "error", background: "#1a1a1c", color: "#fff" }); }
   }
 
-  // ================== VISTA DE LOGIN ==================
+  // ================== PUBLICIDAD ==================
+
+  async function handleImagenPublicidad(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (file.size > 800000) return Swal.fire({ title: "Error", text: "Máximo 800KB.", icon: "error", background: "#1a1a1c", color: "#fff" });
+    
+    const reader = new FileReader();
+    reader.onloadend = async () => {
+      try {
+        await setDoc(doc(db, "sistema", "publicidad"), { imagen: reader.result as string }, { merge: true });
+        Swal.fire({ title: "Cargada", icon: "success", timer: 1500, showConfirmButton: false, background: "#1a1a1c", color: "#fff" });
+      } catch (error) { Swal.fire({ title: "Error", text: "Hubo un error de escritura.", icon: "error", background: "#1a1a1c", color: "#fff" }); }
+    };
+    reader.readAsDataURL(file);
+  }
+
+  async function eliminarPublicidad() {
+    await setDoc(doc(db, "sistema", "publicidad"), { imagen: null, activa: false }, { merge: true });
+  }
+
+  async function togglePublicidad() {
+    await setDoc(doc(db, "sistema", "publicidad"), { activa: !(publicidad?.activa) }, { merge: true });
+  }
+
+  if (cargandoAuth) return <div className="min-h-screen bg-[#0a0a0a]" />;
+
   if (!usuario) {
     return (
-      <div className="min-h-screen bg-[#0a0a0a] flex flex-col font-sans relative text-white selection:bg-yellow-500/30">
-        <div className="flex justify-between items-center px-8 py-4 border-b border-white/5 text-xs font-mono tracking-widest text-neutral-500 uppercase">
-          <div className="flex items-center gap-3">
-            <span className="w-2 h-2 rounded-full bg-yellow-500"></span>
-            Terminal Administrativo Especializado
-          </div>
-          <div className="flex items-center gap-6">
-            <span className="flex items-center gap-2">📊 Rockola Link: <span className="text-emerald-500">En Línea</span></span>
-            <span className="flex items-center gap-2 text-yellow-600">🛡️ SSL 256-Bit</span>
-          </div>
-        </div>
-
-        <div className="flex-1 flex items-center justify-center p-4">
-          <div className="bg-[#121214] border border-neutral-800/80 rounded-2xl p-8 max-w-md w-full shadow-2xl shadow-black">
-            <div className="flex justify-center mb-6">
-              <div className="w-24 h-24 rounded-full border border-yellow-500/30 overflow-hidden flex items-center justify-center bg-[#0a0a0a] shadow-[0_0_30px_rgba(234,179,8,0.1)]">
-                <img src="/logo-la-oficina.jpg" alt="Logo" className="w-full h-full object-contain scale-110" />
-              </div>
-            </div>
-            
-            <h1 className="text-2xl font-serif font-bold text-center mb-1">PORTAL DE</h1>
-            <h1 className="text-2xl font-serif font-bold text-center mb-2">ADMINISTRACIÓN</h1>
-            <p className="text-center text-neutral-400 text-sm mb-8 pb-6 border-b border-neutral-800/50">
-              Control de Rockola y Gestión de Mesas
-            </p>
-
-            <form onSubmit={login} className="space-y-5">
-              <div>
-                <label className="block text-xs font-bold tracking-wider text-neutral-400 mb-2 uppercase">Correo Electrónico</label>
-                <div className="relative">
-                  <span className="absolute left-4 top-1/2 -translate-y-1/2 text-neutral-500">✉️</span>
-                  <input
-                    type="email"
-                    value={email}
-                    onChange={(e) => setEmail(e.target.value)}
-                    className="w-full bg-[#0a0a0a] border border-neutral-800 rounded-lg py-3 pl-10 pr-4 focus:outline-none focus:border-yellow-500/50 text-white transition-colors"
-                    placeholder="admin@laoficina.bar"
-                    required
-                  />
-                </div>
-              </div>
-
-              <div>
-                <div className="flex justify-between items-center mb-2">
-                  <label className="block text-xs font-bold tracking-wider text-neutral-400 uppercase">Contraseña</label>
-                  <span className="text-xs text-yellow-600 hover:text-yellow-500 cursor-pointer">¿Olvidaste tu contraseña?</span>
-                </div>
-                <div className="relative">
-                  <span className="absolute left-4 top-1/2 -translate-y-1/2 text-yellow-600">🔑</span>
-                  <input
-                    type="password"
-                    value={password}
-                    onChange={(e) => setPassword(e.target.value)}
-                    className="w-full bg-[#0a0a0a] border border-neutral-800 rounded-lg py-3 pl-10 pr-10 focus:outline-none focus:border-yellow-500/50 text-white tracking-widest transition-colors"
-                    placeholder="••••••••••••"
-                    required
-                  />
-                </div>
-              </div>
-
-              <div className="flex justify-between items-center pt-2 pb-4">
-                <label className="flex items-center gap-2 text-sm text-neutral-400 cursor-pointer">
-                  <input type="checkbox" className="accent-yellow-600 w-4 h-4 rounded border-neutral-700 bg-neutral-900" />
-                  Mantener sesión activa
-                </label>
-                <span className="text-xs flex items-center gap-1 text-neutral-500"><span className="w-1.5 h-1.5 rounded-full bg-emerald-500"></span> Servidor Bar</span>
-              </div>
-
-              <button type="submit" className="w-full bg-[#dca54c] hover:bg-[#eab308] text-black font-bold py-3.5 rounded-lg transition-colors flex items-center justify-center gap-2">
-                ENTRAR AL SISTEMA ➔
-              </button>
-            </form>
-
-            <div className="mt-8 pt-6 border-t border-neutral-800/50 flex justify-between text-[10px] text-neutral-500 tracking-wider">
-              <span className="flex items-center gap-1">🛡️ Acceso Exclusivo Personal</span>
-              <span>v2.4.0-PRO</span>
-            </div>
-          </div>
-        </div>
-
-        <div className="py-6 border-t border-white/5 flex justify-center text-sm text-neutral-500">
-          ¿Problemas para acceder? <span className="text-yellow-600 ml-1 cursor-pointer">Contactar a Soporte Técnico</span>
+      <div className="min-h-screen bg-[#0a0a0a] flex items-center justify-center p-4">
+        <div className="bg-[#121214] border border-neutral-800/80 rounded-2xl p-8 max-w-md w-full shadow-2xl">
+          <h1 className="text-2xl font-serif text-white font-bold text-center mb-6">PORTAL DE ADMINISTRACIÓN</h1>
+          <form onSubmit={login} className="space-y-4">
+            <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} className="w-full bg-[#0a0a0a] border border-neutral-800 text-white rounded-lg py-3 px-4" placeholder="Correo" required />
+            <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} className="w-full bg-[#0a0a0a] border border-neutral-800 text-white rounded-lg py-3 px-4" placeholder="Contraseña" required />
+            <button type="submit" className="w-full bg-[#dca54c] text-black font-bold py-3.5 rounded-lg mt-2">ENTRAR AL SISTEMA</button>
+          </form>
         </div>
       </div>
     );
   }
 
-  // ================== VISTA DE DASHBOARD ADMIN ==================
   const pendientes = canciones.filter((c) => c.estado === "pendiente");
   
   return (
     <div className="min-h-screen bg-[#111113] text-white font-sans">
       
-      {/* NAVBAR */}
+      {/* NAVBAR RESTAURADA */}
       <nav className="bg-[#161618] border-b border-neutral-800 px-6 py-3 flex flex-col md:flex-row justify-between items-center gap-4 sticky top-0 z-40">
         <div className="flex items-center gap-4">
           <div className="w-12 h-12 rounded-full border border-yellow-500/30 overflow-hidden flex items-center justify-center bg-[#0a0a0a]">
@@ -362,93 +260,139 @@ export default function PanelAdmin() {
 
       <div className="p-6 max-w-[1600px] mx-auto grid grid-cols-1 lg:grid-cols-12 gap-6">
         
-        {/* COLUMNA IZQUIERDA: MESAS */}
-        <div className="lg:col-span-4 bg-[#161618] border border-neutral-800 rounded-2xl p-6 flex flex-col">
-          <div className="flex justify-between items-start mb-6">
-            <div>
-              <h2 className="text-lg font-bold flex items-center gap-2 text-white">
-                <span className="text-yellow-500">🪑</span> Estado de Mesas
-              </h2>
-              <p className="text-sm text-neutral-400 mt-1">Control de saldo para peticiones</p>
+        {/* COLUMNA IZQUIERDA */}
+        <div className="lg:col-span-4 flex flex-col gap-4">
+          
+          {/* Módulo Mesas */}
+          {/* Módulo Mesas */}
+          <div className="bg-[#161618] border border-neutral-800 rounded-2xl p-6 flex flex-col max-h-[45vh]">
+            <div className="flex justify-between items-start mb-6 shrink-0">
+              <div>
+                <h2 className="text-lg font-bold flex items-center gap-2 text-white">
+                  <span className="text-yellow-500">🪑</span> Estado de Mesas
+                </h2>
+                <p className="text-sm text-neutral-400 mt-1">Control de saldo para peticiones</p>
+              </div>
+              <button onClick={crearNuevaMesa} className="border border-yellow-600/50 text-yellow-500 hover:bg-yellow-600/10 px-4 py-2 rounded-lg text-sm font-bold transition-colors">
+                + Nueva Mesa
+              </button>
             </div>
-            {/* BOTÓN NUEVA MESA ACTIVADO */}
-            <button onClick={crearNuevaMesa} className="border border-yellow-600/50 text-yellow-500 hover:bg-yellow-600/10 px-4 py-2 rounded-lg text-sm font-bold transition-colors">
-              + Nueva Mesa
-            </button>
-          </div>
 
-          <div className="flex-1 flex flex-col gap-4 overflow-y-auto pr-2 custom-scrollbar">
-            {mesas.map((m) => {
-              const tieneSaldo = m.creditosDisponibles > 0;
-              return (
-                <div key={m.id} className="bg-[#1a1a1c] border border-neutral-800/80 rounded-xl p-4 flex items-center justify-between group">
-                  <div className="flex items-center gap-4">
-                    <div className="w-12 h-12 rounded-full border border-yellow-500/20 bg-yellow-500/5 text-yellow-500 flex items-center justify-center font-bold text-lg font-mono">
-                      {String(m.numero).padStart(2, '0')}
-                    </div>
-                    <div>
-                      <p className="font-bold text-white mb-1">Mesa {m.numero}</p>
-                      <div className="flex items-center gap-2">
+            <div className="flex-1 overflow-y-auto custom-scrollbar flex flex-col gap-3 pr-2">
+              {mesas.map((m) => {
+                const tieneSaldo = m.creditosDisponibles > 0;
+                return (
+                  <div key={m.id} className="bg-[#1a1a1c] border border-neutral-800/60 rounded-xl p-4 flex items-center justify-between">
+                    <div className="flex items-center gap-5">
+                      {/* Círculo con borde amarillo y número */}
+                      <div className="w-12 h-12 rounded-full border border-yellow-500/50 text-yellow-500 flex items-center justify-center font-bold text-lg font-mono bg-transparent shrink-0">
+                        {String(m.numero).padStart(2, '0')}
+                      </div>
+                      <div>
+                        <p className="font-bold text-white text-base mb-1.5">Mesa {m.numero}</p>
                         {tieneSaldo ? (
-                          <span className="bg-emerald-500/10 border border-emerald-500/20 text-emerald-500 text-[10px] uppercase tracking-wider font-bold px-2 py-0.5 rounded">Ocupada</span>
+                          <span className="border border-emerald-500/50 text-emerald-500 text-[10px] uppercase tracking-widest font-bold px-2 py-0.5 rounded">
+                            Ocupada
+                          </span>
                         ) : (
-                          <span className="bg-neutral-800 border border-neutral-700 text-neutral-400 text-[10px] uppercase tracking-wider font-bold px-2 py-0.5 rounded">Libre / Sin créditos</span>
+                          <span className="border border-neutral-600 text-neutral-400 text-[10px] uppercase tracking-widest font-bold px-2 py-0.5 rounded">
+                            Sin créditos
+                          </span>
                         )}
-                        {tieneSaldo && <span className="text-xs text-neutral-500">{m.creditosDisponibles} solicitudes</span>}
                       </div>
                     </div>
-                  </div>
-                  
-                  <div className="flex items-center gap-3">
-                    <div className="flex items-center bg-[#242426] border border-neutral-700 rounded-lg overflow-hidden">
-                      <button onClick={() => ajustarCreditos(m.id, -1)} className="px-3 py-2 text-neutral-400 hover:text-white hover:bg-neutral-700 transition-colors border-r border-neutral-700 font-bold">−</button>
-                      <span className="px-4 py-2 font-bold text-white min-w-[3rem] text-center">{m.creditosDisponibles} <span className="text-xs text-neutral-500 font-normal">cr</span></span>
-                      <button onClick={() => ajustarCreditos(m.id, 1)} className="px-3 py-2 text-neutral-400 hover:text-white hover:bg-neutral-700 transition-colors border-l border-neutral-700 font-bold">+</button>
+                    
+                    <div className="flex items-center gap-4">
+                      {/* Controles de saldo estilo outline */}
+                      <div className="flex items-center border border-neutral-700 rounded-lg overflow-hidden bg-transparent">
+                        <button onClick={() => ajustarCreditos(m.id, -1)} className="px-3 py-2 text-neutral-400 hover:text-white hover:bg-neutral-800 transition-colors border-r border-neutral-700 font-bold">−</button>
+                        <span className="px-4 py-2 font-bold text-white min-w-[3rem] text-center">{m.creditosDisponibles}</span>
+                        <button onClick={() => ajustarCreditos(m.id, 1)} className="px-3 py-2 text-neutral-400 hover:text-white hover:bg-neutral-800 transition-colors border-l border-neutral-700 font-bold">+</button>
+                      </div>
+                      {/* Botón Eliminar (Papelera) */}
+                      <button 
+                        onClick={() => eliminarMesa(m.id, m.numero)}
+                        title="Eliminar Mesa"
+                        className="text-neutral-500 hover:text-red-500 transition-colors p-1"
+                      >
+                        <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+                        </svg>
+                      </button>
                     </div>
-                    {/* BOTÓN ELIMINAR MESA */}
-                    <button 
-                      onClick={() => eliminarMesa(m.id, m.numero)}
-                      title="Eliminar Mesa"
-                      className="p-2 text-neutral-600 hover:text-red-500 hover:bg-red-500/10 rounded-lg transition-colors"
-                    >
-                      <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
-                      </svg>
-                    </button>
                   </div>
-                </div>
-              );
-            })}
+                );
+              })}
+            </div>
           </div>
-          
-          <div className="mt-6 pt-4 border-t border-neutral-800 text-center">
-            <p className="text-yellow-600/70 font-serif italic text-sm">"Horas Extras Aseguradas en La Oficina"</p>
+
+          {/* Módulo Buscador DJ */}
+          <div className="bg-[#161618] border border-neutral-800 rounded-2xl p-5">
+            <h2 className="text-base font-bold mb-3"><span className="text-yellow-500">🎧</span> Buscador DJ</h2>
+            <div className="flex gap-2 mb-3">
+              <input type="text" value={busquedaDj} onChange={(e) => setBusquedaDj(e.target.value)} onKeyDown={(e) => e.key === "Enter" && buscarVideosDj()} placeholder="Agregar canción..." className="flex-1 bg-[#1a1a1c] border border-neutral-800 rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-yellow-500/50 transition-colors" />
+              <button onClick={buscarVideosDj} disabled={buscandoDj} className="bg-yellow-500 hover:bg-yellow-400 transition-colors text-black px-3 py-2 rounded-lg text-sm font-bold">Buscar</button>
+            </div>
+            {resultadosDj.length > 0 && (
+              <div className="max-h-40 overflow-y-auto custom-scrollbar flex flex-col gap-2 pr-1">
+                {resultadosDj.map((v) => (
+                  <div key={v.id} className="bg-[#1a1a1c] border border-neutral-800 p-2 rounded-lg flex items-center justify-between gap-2">
+                    <div className="flex-1 min-w-0">
+                      <p className="text-xs font-bold truncate">{v.titulo}</p>
+                      <p className="text-[10px] text-neutral-400 truncate">{v.canal}</p>
+                    </div>
+                    <button onClick={() => agregarCancionDj(v)} className="bg-neutral-800 text-yellow-500 px-2 py-1 rounded text-xs font-bold hover:bg-neutral-700 transition-colors shrink-0">Agregar</button>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+
+          {/* Módulo Publicidad */}
+          <div className="bg-[#161618] border border-neutral-800 rounded-2xl p-5">
+            <div className="flex justify-between items-center mb-3">
+              <h2 className="text-base font-bold"><span className="text-yellow-500">🖼️</span> Publicidad</h2>
+              <button onClick={togglePublicidad} className={`px-2 py-1 rounded text-[10px] font-bold border transition-colors ${publicidad?.activa ? 'bg-emerald-500/20 text-emerald-500 border-emerald-500/30' : 'bg-neutral-800 text-neutral-400 border-neutral-700'}`}>
+                {publicidad?.activa ? 'ACTIVA' : 'INACTIVA'}
+              </button>
+            </div>
+            <input type="file" accept="image/*" onChange={handleImagenPublicidad} className="block w-full text-xs text-neutral-400 file:mr-2 file:py-1 file:px-2 file:rounded file:border-0 file:bg-yellow-500/10 file:text-yellow-500 cursor-pointer mb-2 transition-colors" />
+            {publicidad?.imagen && (
+              <div className="flex items-center justify-between mt-2 gap-2">
+                <img src={publicidad.imagen} className="h-12 w-20 object-cover rounded border border-neutral-800" />
+                <button onClick={eliminarPublicidad} className="text-xs text-red-500 border border-red-500/30 px-3 py-1.5 rounded hover:bg-red-500/10 transition-colors font-bold">Quitar</button>
+              </div>
+            )}
           </div>
         </div>
 
         {/* COLUMNA DERECHA: COLA DE CANCIONES */}
         <div className="lg:col-span-8 bg-[#161618] border border-neutral-800 rounded-2xl p-6 flex flex-col min-h-[70vh]">
-          <div className="flex justify-between items-start mb-6">
+          <div className="flex justify-between items-center mb-6 shrink-0 border-b border-neutral-800 pb-4">
             <div>
-              <div className="flex items-center gap-3">
-                <h2 className="text-lg font-bold flex items-center gap-2 text-white">
-                  <span className="w-6 h-6 rounded bg-[#2a2a2c] border border-neutral-700 inline-block"></span> Cola de Canciones
-                </h2>
-                <span className="border border-yellow-600 text-yellow-500 text-xs font-bold px-2 py-0.5 rounded-full bg-yellow-600/10">
-                  {pendientes.length} en lista
-                </span>
-              </div>
-              <p className="text-sm text-neutral-400 mt-1">Historial de solicitudes de clientes</p>
+              <h2 className="text-lg font-bold flex items-center gap-2">
+                <span className="w-6 h-6 rounded bg-[#2a2a2c] border border-neutral-700 inline-block"></span> Cola de Pedidos
+              </h2>
+              <p className="text-xs text-neutral-400 mt-1">{pendientes.length} canciones pendientes</p>
             </div>
-            <button onClick={limpiarHistorial} className="bg-red-500 hover:bg-red-600 text-white font-bold px-5 py-2.5 rounded-lg text-sm transition-colors flex items-center gap-2">
-              🧹 Limpiar reproducidas
-            </button>
+            
+            <div className="flex items-center gap-3">
+              <button 
+                onClick={toggleAutoDj} 
+                className={`px-4 py-2 rounded-lg text-sm font-bold border transition-all flex items-center gap-2 ${autoDjActivo ? 'bg-purple-500/20 text-purple-400 border-purple-500/30 shadow-[0_0_15px_rgba(168,85,247,0.2)]' : 'bg-neutral-800 text-neutral-400 border-neutral-700'}`}
+              >
+                🤖 AUTO-DJ {autoDjActivo ? 'ON' : 'OFF'}
+              </button>
+              <button onClick={limpiarHistorial} className="bg-red-500 hover:bg-red-600 text-white font-bold px-4 py-2 rounded-lg text-sm transition-colors">
+                🧹 Limpiar
+              </button>
+            </div>
           </div>
 
-          <div className="flex-1 bg-[#1a1a1c] border border-neutral-800/80 rounded-xl overflow-hidden">
-            <div className="h-full overflow-y-auto p-2 custom-scrollbar">
+          <div className="flex-1 bg-[#1a1a1c] border border-neutral-800/80 rounded-xl overflow-hidden flex flex-col">
+            <div className="flex-1 overflow-y-auto p-2 custom-scrollbar">
               {canciones.length === 0 ? (
-                <div className="h-full flex flex-col items-center justify-center text-neutral-500 py-20">
+                <div className="h-full flex flex-col items-center justify-center text-neutral-500 py-10">
                   <span className="text-4xl mb-3">💿</span>
                   <p>No hay canciones en el registro.</p>
                 </div>
@@ -459,30 +403,28 @@ export default function PanelAdmin() {
                     const isError = c.estado === "error";
                     
                     return (
-                      <div key={c.id} className="flex items-center justify-between p-4 border-b border-neutral-800/50 hover:bg-[#222225] transition-colors group">
-                        <div className="flex items-center gap-4">
-                          <div className="w-10 h-10 rounded-full border border-neutral-700 bg-[#161618] text-neutral-400 flex items-center justify-center font-bold text-sm">
+                      <div key={c.id} className="flex items-center justify-between p-3 border-b border-neutral-800/50 hover:bg-[#222225] group transition-colors">
+                        <div className="flex items-center gap-3">
+                          <div className="w-8 h-8 rounded-full border border-neutral-700 bg-[#161618] text-neutral-400 flex items-center justify-center text-xs font-bold shrink-0">
                             {index + 1}
                           </div>
                           <div>
-                            <p className="font-bold text-white text-base mb-0.5 group-hover:text-yellow-500 transition-colors">{c.titulo}</p>
-                            <p className="text-sm text-neutral-400">{c.artista} • {c.genero}</p>
+                            <p className="font-bold text-white text-sm mb-0.5">{c.titulo}</p>
+                            <p className="text-[10px] text-neutral-400">{c.artista}</p>
                           </div>
                         </div>
 
-                        <div className="flex items-center gap-6">
-                          <div className="text-right">
-                            {isRepro && <span className="inline-block border border-emerald-500/30 text-emerald-400 bg-emerald-500/10 text-[10px] uppercase font-bold tracking-wider px-2 py-1 rounded mb-1">✓ reproducida</span>}
-                            {isError && <span className="inline-block border border-red-500/30 text-red-400 bg-red-500/10 text-[10px] uppercase font-bold tracking-wider px-2 py-1 rounded mb-1">✕ error</span>}
-                            {!isRepro && !isError && <span className="inline-block border border-blue-500/30 text-blue-400 bg-blue-500/10 text-[10px] uppercase font-bold tracking-wider px-2 py-1 rounded mb-1">⏳ pendiente</span>}
-                            <p className="text-sm font-semibold text-neutral-300">Mesa {c.mesaId}</p>
+                        <div className="flex items-center gap-4">
+                          <div className="text-right flex flex-col items-end">
+                            {isRepro && <span className="inline-block border border-emerald-500/30 text-emerald-400 bg-emerald-500/10 text-[9px] uppercase font-bold tracking-wider px-1.5 py-0.5 rounded mb-1">✓ reproducida</span>}
+                            {isError && <span className="inline-block border border-red-500/30 text-red-400 bg-red-500/10 text-[9px] uppercase font-bold tracking-wider px-1.5 py-0.5 rounded mb-1">✕ error</span>}
+                            {!isRepro && !isError && <span className="inline-block border border-blue-500/30 text-blue-400 bg-blue-500/10 text-[9px] uppercase font-bold tracking-wider px-1.5 py-0.5 rounded mb-1">⏳ pendiente</span>}
+                            
+                            <p className={`text-xs font-bold ${c.mesaId === 'DJ' ? 'text-purple-400' : 'text-neutral-300'}`}>
+                              {c.mesaId === 'DJ' || c.mesaId === 'Auto-DJ' ? c.mesaId : `Mesa ${c.mesaId}`}
+                            </p>
                           </div>
-                          <button 
-                            onClick={() => eliminarCancion(c.id)}
-                            className="bg-red-500/10 text-red-500 hover:bg-red-500 hover:text-white border border-red-500/20 px-4 py-2 rounded-lg text-sm font-bold transition-colors"
-                          >
-                            Eliminar
-                          </button>
+                          <button onClick={() => eliminarCancion(c.id)} className="text-neutral-600 hover:text-red-500 text-lg p-1 transition-colors">✕</button>
                         </div>
                       </div>
                     );
@@ -491,20 +433,9 @@ export default function PanelAdmin() {
               )}
             </div>
           </div>
-
-          <div className="mt-4 flex justify-between items-center text-xs text-neutral-500 px-2">
-            <span className="flex items-center gap-2">ℹ️ Las canciones se reproducen automáticamente en orden de llegada.</span>
-            <span>Auto-refresh: <strong className="text-emerald-500 font-normal">Activo (5s)</strong></span>
-          </div>
         </div>
       </div>
-      
-      <style>{`
-        .custom-scrollbar::-webkit-scrollbar { width: 6px; }
-        .custom-scrollbar::-webkit-scrollbar-track { background: transparent; }
-        .custom-scrollbar::-webkit-scrollbar-thumb { background: #333; border-radius: 10px; }
-        .custom-scrollbar::-webkit-scrollbar-thumb:hover { background: #555; }
-      `}</style>
+      <style>{`.custom-scrollbar::-webkit-scrollbar { width: 6px; } .custom-scrollbar::-webkit-scrollbar-track { background: transparent; } .custom-scrollbar::-webkit-scrollbar-thumb { background: #333; border-radius: 10px; } .custom-scrollbar::-webkit-scrollbar-thumb:hover { background: #555; }`}</style>
     </div>
   );
 }
