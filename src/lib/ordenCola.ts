@@ -32,10 +32,8 @@ export function construirOrdenReproduccion(
     }
 
     for (const cancion of canciones) {
-        const lista = porGenero.get(cancion.genero);
-        if (lista) {
-            lista.push(cancion);
-        }
+        const lista = porGenero.get(cancion.genero) ?? porGenero.get("Crossover / Mix")!;
+        lista.push(cancion);
     }
 
     for (const lista of porGenero.values()) {

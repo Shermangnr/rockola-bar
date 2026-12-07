@@ -7,7 +7,8 @@ import { collection, query, where, onSnapshot, doc, getDoc, updateDoc, deleteDoc
 import { db } from "@/lib/firebase";
 import { INTERVALO_MINUTOS } from "@/lib/creditos";
 import { construirOrdenReproduccion, CancionPendiente } from "@/lib/ordenCola";
-import { Toaster, toast } from "sonner"; 
+import { Toaster, toast } from "sonner";
+import Swal from "sweetalert2";
 
 interface Mesa {
     numero: number;
@@ -141,7 +142,7 @@ export default function VistaMesa() {
 
         if (res.ok) {
             toast.success(`Agregada como ${data.genero}`, { id: toastId });
-            setBusqueda(""); 
+            setBusqueda("");
             setResultados([]);
         } else {
             toast.error(data.error, { id: toastId, duration: 5000 });
@@ -150,11 +151,26 @@ export default function VistaMesa() {
     }
 
     // ==========================================
-    // NUEVA FUNCIÓN: CANCELAR CANCIÓN Y DEVOLVER CRÉDITO
+    // FUNCIÓN: CANCELAR CANCIÓN Y DEVOLVER CRÉDITO
     // ==========================================
     async function cancelarCancion(cancionId: string) {
-        const confirmacion = window.confirm("¿Seguro que deseas cancelar esta canción y recuperar tu crédito?");
-        if (!confirmacion) return;
+        const confirmacion = await Swal.fire({
+            title: "¿Cancelar canción?",
+            text: "La canción será retirada de la cola y recuperarás tu crédito.",
+            icon: "question",
+            width: "min(420px, calc(100vw - 32px))",
+            padding: "1.5rem",
+            showCancelButton: true,
+            confirmButtonText: "Sí, cancelar canción",
+            cancelButtonText: "Volver",
+            confirmButtonColor: "#eab308",
+            cancelButtonColor: "#404040",
+            background: "#1a1a1c",
+            color: "#ffffff",
+            reverseButtons: true,
+        });
+
+        if (!confirmacion.isConfirmed) return;
 
         const toastId = toast.loading("Cancelando...");
 
@@ -165,7 +181,7 @@ export default function VistaMesa() {
             // 2. Devolver 1 crédito a la mesa (Buscamos la info fresca por seguridad)
             const mesaRef = doc(db, "mesas", numeroMesa);
             const mesaSnap = await getDoc(mesaRef);
-            
+
             if (mesaSnap.exists()) {
                 const creditosActuales = mesaSnap.data().creditosDisponibles || 0;
                 await updateDoc(mesaRef, {
@@ -215,9 +231,9 @@ export default function VistaMesa() {
                 <header className="flex justify-between items-center">
                     <div className="flex items-center gap-3">
                         <div className="w-12 h-12 rounded-full border border-yellow-500/50 overflow-hidden shrink-0 flex items-center justify-center bg-[#0f0f11]">
-                            <img 
-                                src="/logo-la-oficina.jpg" 
-                                alt="Logo La Oficina" 
+                            <img
+                                src="/logo-la-oficina.jpg"
+                                alt="Logo La Oficina"
                                 className="w-full h-full object-contain object-center scale-110"
                             />
                         </div>
@@ -242,7 +258,7 @@ export default function VistaMesa() {
                         ¡Bienvenidos! Disfruten de su música preferida aquí en <strong className="text-white">La Oficina</strong>.
                     </p>
                     <p className="text-[10px] text-neutral-500 mb-5 tracking-widest uppercase">Horas extras aseguradas</p>
-                    
+
                     <div className="inline-flex items-center gap-3 bg-[#1a1a1c] border border-yellow-500/30 rounded-full px-5 py-2">
                         <span className="text-yellow-500 text-sm">ℹ️</span>
                         <span className="text-sm text-neutral-300">Créditos disponibles:</span>
@@ -273,8 +289,8 @@ export default function VistaMesa() {
                                     className="w-full bg-[#1a1a1c] border border-neutral-800 text-white rounded-xl pl-4 pr-4 py-3.5 text-sm focus:outline-none focus:border-yellow-500/50 transition-colors"
                                 />
                             </div>
-                            <button 
-                                onClick={buscarVideos} 
+                            <button
+                                onClick={buscarVideos}
                                 disabled={buscando}
                                 className="bg-yellow-500 text-black font-bold px-6 py-3.5 rounded-xl text-sm hover:bg-yellow-400 transition-colors"
                             >
@@ -327,7 +343,7 @@ export default function VistaMesa() {
 
                     {cola.length === 0 ? (
                         <div className="text-center py-10 bg-[#1a1a1c] rounded-2xl border border-neutral-800">
-                            <p className="text-neutral-500 text-sm">No hay canciones en la cola.<br/>¡Sé el primero en pedir una!</p>
+                            <p className="text-neutral-500 text-sm">No hay canciones en la cola.<br />¡Sé el primero en pedir una!</p>
                         </div>
                     ) : (
                         <div className="flex flex-col gap-3">
@@ -336,17 +352,15 @@ export default function VistaMesa() {
                                 const esMia = c.mesaId === numeroMesa; // Validamos si la canción es de esta mesa
 
                                 return (
-                                    <div 
-                                        key={c.id} 
-                                        className={`p-4 rounded-2xl flex items-center gap-4 transition-all ${
-                                            isFirst 
-                                                ? 'border border-yellow-500/50 bg-gradient-to-r from-yellow-500/10 to-transparent' 
+                                    <div
+                                        key={c.id}
+                                        className={`p-4 rounded-2xl flex items-center gap-4 transition-all ${isFirst
+                                                ? 'border border-yellow-500/50 bg-gradient-to-r from-yellow-500/10 to-transparent'
                                                 : 'border border-neutral-800 bg-[#1a1a1c]'
-                                        }`}
+                                            }`}
                                     >
-                                        <div className={`w-10 h-10 rounded-xl flex items-center justify-center font-mono text-sm shrink-0 ${
-                                            isFirst ? 'bg-yellow-500/20 text-yellow-500' : 'bg-neutral-900 text-neutral-500'
-                                        }`}>
+                                        <div className={`w-10 h-10 rounded-xl flex items-center justify-center font-mono text-sm shrink-0 ${isFirst ? 'bg-yellow-500/20 text-yellow-500' : 'bg-neutral-900 text-neutral-500'
+                                            }`}>
                                             {isFirst ? '▶' : String(index + 1).padStart(2, '0')}
                                         </div>
                                         <div className="flex-1 min-w-0">
@@ -357,14 +371,14 @@ export default function VistaMesa() {
                                                 {c.genero} • Pedida por Mesa {c.mesaId}
                                             </p>
                                         </div>
-                                        
+
                                         {/* RENDERIZADO DE BOTONES: Siguiente vs Cancelar */}
                                         {isFirst ? (
                                             <span className="text-[10px] bg-yellow-500 text-black px-2 py-1 rounded font-bold shrink-0">
                                                 #1 Siguiente
                                             </span>
                                         ) : esMia ? (
-                                            <button 
+                                            <button
                                                 onClick={() => cancelarCancion(c.id)}
                                                 className="text-[10px] bg-red-500/10 text-red-500 hover:bg-red-500 hover:text-white border border-red-500/20 px-2 py-1.5 rounded font-bold shrink-0 transition-colors"
                                             >
