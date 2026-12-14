@@ -1,6 +1,6 @@
 
 import "server-only";
-import { createHmac } from "node:crypto";
+import { createHmac, timingSafeEqual } from "node:crypto";
 
 export const DURACION_SESION_MESA = 8 * 60 * 60;
 
@@ -40,3 +40,64 @@ export function crearSesionMesa(
 
     return `${contenido}.${firma}`;
 }
+
+export function verificarSesionMesa(
+    sesion: string
+): DatosSesionMesa | null {
+    const secreto = process.env.MESA_SESSION_SECRET;
+
+    if (!secreto) {
+        throw new Error("Falta configurar MESA_SESSION_SECRET");
+    }
+
+    const partes = sesion.split(".");
+    if (partes.length !== 2) return null;
+
+    const [contenido, firma] = partes;
+
+    if (!/^[A-Za-z0-9_-]+$/.test(contenido) ||
+        !/^[A-Za-z0-9_-]{43}$/.test(firma)) {
+        return null;
+    }
+
+    const firmaEsperada = createHmac("sha256", secreto)
+        .update(contenido)
+        .digest();
+
+    const firmaRecibida = Buffer.from(firma, "base64url");
+
+    if (firmaRecibida.length !== firmaEsperada.length ||
+        !timingSafeEqual(firmaRecibida, firmaEsperada)) {
+        return null;
+    }
+
+    try {
+        const datos: unknown = JSON.parse(
+            Buffer.from(contenido, "base64url").toString("utf8")
+        );
+
+        if (typeof datos !== "object" || datos === null) {
+            return null;
+        }
+
+        const sesionDatos = datos as Partial<DatosSesionMesa>;
+
+        if (typeof sesionDatos.numeroMesa !== "string" ||
+            !/^\d+$/.test(sesionDatos.numeroMesa) ||
+            typeof sesionDatos.tokenHash !== "string" ||
+            !/^[a-f0-9]{64}$/.test(sesionDatos.tokenHash) ||
+            typeof sesionDatos.expiraEn !== "number" ||
+            !Number.isSafeInteger(sesionDatos.expiraEn)) {
+            return null;
+        }
+
+        if (sesionDatos.expiraEn <= Math.floor(Date.now() / 1000)) {
+            return null;
+        }
+
+        return sesionDatos as DatosSesionMesa;
+    } catch {
+        return null;
+    }
+}
+
