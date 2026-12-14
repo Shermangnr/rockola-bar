@@ -1,5 +1,6 @@
 
 import { NextRequest, NextResponse } from "next/server";
+import { verificarTokenMesa } from "@/lib/credencialesMesa";
 
 export async function POST(request: NextRequest) {
     let datos: unknown;
@@ -34,6 +35,14 @@ export async function POST(request: NextRequest) {
             { error: "Datos de acceso inválidos" },
             { status: 400 }
         );
+    }
+
+    if (process.env.MESA_AUTH_TEST_MODE === "true") {
+        try {
+            await verificarTokenMesa(numeroMesa, token);
+        } catch (error) {
+            console.error("Error verificando acceso de mesa:", error);
+        }
     }
 
     return NextResponse.json(
