@@ -2,7 +2,9 @@ export interface CancionPendiente {
     id: string;
     titulo: string;
     genero: string;
-    creadaEn: number; // timestamp en milisegundos, para ordenar por llegada
+    mesaId: string;
+    artista: string;
+    creadaEn: number; 
 }
 
 // Orden armónico: de más calmado a más enérgico
