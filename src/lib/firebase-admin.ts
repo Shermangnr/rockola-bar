@@ -1,5 +1,6 @@
 import { initializeApp, getApps, cert } from "firebase-admin/app";
 import { getFirestore } from "firebase-admin/firestore";
+import { getAuth } from "firebase-admin/auth";
 
 const app =
     getApps().length > 0
@@ -13,3 +14,5 @@ const app =
         });
 
 export const adminDb = getFirestore(app);
+
+export const adminAuth = getAuth(app);
