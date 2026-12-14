@@ -1,6 +1,7 @@
 
 import "server-only";
 import { createHmac, timingSafeEqual } from "node:crypto";
+import { adminDb } from "@/lib/firebase-admin";
 
 export const DURACION_SESION_MESA = 8 * 60 * 60;
 
@@ -100,4 +101,31 @@ export function verificarSesionMesa(
         return null;
     }
 }
+
+export async function verificarSesionMesaActiva(
+    sesion: string
+): Promise<DatosSesionMesa | null> {
+    const datos = verificarSesionMesa(sesion);
+
+    if (!datos) return null;
+
+    const accesoRef = adminDb
+        .collection("accesosMesas")
+        .doc(datos.numeroMesa);
+
+    const accesoSnap = await accesoRef.get();
+
+    if (!accesoSnap.exists) return null;
+
+    const acceso = accesoSnap.data()!;
+
+    if (acceso.activo !== true) return null;
+
+    if (acceso.tokenHash !== datos.tokenHash) {
+        return null;
+    }
+
+    return datos;
+}
+
 
