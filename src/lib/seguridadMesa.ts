@@ -13,7 +13,7 @@ export function obtenerHashToken(token: string): string {
 }
 
 export function generarPinMesa(): string {
-    return randomInt(0, 1000)
+    return randomInt(0, 10000)
     .toString()
     .padStart(4, "0");
 }
