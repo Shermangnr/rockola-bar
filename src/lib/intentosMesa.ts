@@ -5,6 +5,17 @@ import { adminDb } from "./firebase-admin";
 export const MAX_INTENTOS_MESA = 5;
 export const VENTANA_INTENTOS_MS = 15 * 60 * 1000;
 
+export function construirClaveControlMesa(
+    numeroMesa: string,
+    token: string
+): string {
+    const tokenHash = createHash("sha256")
+    .update(token)
+    .digest("hex");
+
+    return `mesa:${numeroMesa}:token:${tokenHash}`;
+}
+
 export interface EstadoIntentosMesa {
     intentosFallidos: number;
     ventanaInicio: number;
