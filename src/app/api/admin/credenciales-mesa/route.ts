@@ -30,6 +30,46 @@ export async function POST(request: NextRequest) {
         );
     }
 
+    let datos: unknown;
+
+    try {
+        const contenido = await request.text();
+
+        if (Buffer.byteLength(contenido, "utf8") > 1024) {
+            return NextResponse.json(
+                { error: "Solicitud demasiado grande" },
+                { status: 413 }
+            );
+        }
+
+        datos = JSON.parse(contenido);
+    } catch {
+        return NextResponse.json(
+            { error: "Solicitud inválida" },
+            { status: 400 }
+        );
+    }
+
+    if (typeof datos !== "object" || datos === null) {
+        return NextResponse.json(
+            { error: "Datos inválidos" },
+            { status: 400 }
+        );
+    }
+
+    const { numeroMesa } = datos as Record<string, unknown>;
+
+    if (
+        typeof numeroMesa !== "string" ||
+        !/^[1-9]\d{0,3}$/.test(numeroMesa)
+    ) {
+        return NextResponse.json(
+            { error: "Número de mesa inválido" },
+            { status: 400 }
+        );
+    }
+
+
     return NextResponse.json(
         { error: "Generación de credenciales aún no habilitada" },
         { status: 503 }
