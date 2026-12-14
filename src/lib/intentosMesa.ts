@@ -96,3 +96,35 @@ export async function consultarBloqueoMesa(
     return evaluarIntentosMesa(estado);
 }
 
+
+export async function reservarIntentoMesa(
+    claveControl: string
+): Promise<boolean> {
+    const id = createHash("sha256")
+        .update(claveControl)
+        .digest("hex");
+
+    const ref = adminDb.collection("intentosAccesoMesa").doc(id);
+
+    return adminDb.runTransaction(async (transaction) => {
+        const snap = await transaction.get(ref);
+        const ahora = Date.now();
+        const datos = snap.data() as EstadoIntentosMesa | undefined;
+
+        const vencida = !datos ||
+            ahora - datos.ventanaInicio >= VENTANA_INTENTOS_MS;
+
+        const intentos = vencida ? 0 : datos.intentosFallidos;
+
+        if (intentos >= MAX_INTENTOS_MESA) {
+            return false;
+        }
+
+        transaction.set(ref, {
+            intentosFallidos: intentos + 1,
+            ventanaInicio: vencida ? ahora : datos!.ventanaInicio,
+        });
+
+        return true;
+    });
+}
