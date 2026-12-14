@@ -6,7 +6,35 @@ export async function POST(request: NextRequest) {
     let datos: unknown;
 
     try {
-        datos = await request.json();
+        const limiteBytes = 2048;
+        const reader = request.body?.getReader();
+
+        if (!reader) {
+            throw new Error("CUERPO_VACIO");
+        }
+
+        const partes: Uint8Array[] = [];
+        let totalBytes = 0;
+
+        while (true) {
+            const { done, value } = await reader.read();
+            if (done) break;
+
+            totalBytes += value.byteLength;
+
+            if (totalBytes > limiteBytes) {
+                await reader.cancel();
+                return NextResponse.json(
+                    { error: "Solicitud demasiado grande" },
+                    { status: 413 }
+                );
+            }
+
+            partes.push(value);
+        }
+
+        const contenido = Buffer.concat(partes);
+        datos = JSON.parse(contenido.toString("utf8"));
     } catch {
         return NextResponse.json(
             { error: "Solicitud inválida" },
