@@ -64,3 +64,27 @@ export async function verificarCredencialesMesa(
     return verificarPinMesa(numeroMesa, pin, acceso.pinHash);
 }
 
+export async function verificarTokenMesa(
+    numeroMesa: string,
+    token: string
+): Promise<boolean> {
+    if (!/^\d+$/.test(numeroMesa)) return false;
+    if (!/^[a-f0-9]{64}$/i.test(token)) return false;
+
+    const ref = adminDb.collection("accesosMesas").doc(numeroMesa);
+    const snap = await ref.get();
+
+    if (!snap.exists) return false;
+
+    const acceso = snap.data()!;
+
+    if (acceso.activo !== true) return false;
+    if (!/^[a-f0-9]{64}$/i.test(acceso.tokenHash)) return false;
+
+    const hashRecibido = Buffer.from(obtenerHashToken(token), "hex");
+    const hashGuardado = Buffer.from(acceso.tokenHash, "hex");
+
+    return timingSafeEqual(hashRecibido, hashGuardado);
+}
+
+
