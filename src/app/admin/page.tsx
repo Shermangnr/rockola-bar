@@ -20,7 +20,7 @@ export default function PanelAdmin() {
   const [mesas, setMesas] = useState<Mesa[]>([]);
   const [canciones, setCanciones] = useState<Cancion[]>([]);
   const [publicidad, setPublicidad] = useState<Publicidad | null>(null);
-  
+
   const [autoDjActivo, setAutoDjActivo] = useState(false);
   const [busquedaDj, setBusquedaDj] = useState("");
   const [resultadosDj, setResultadosDj] = useState<VideoYoutube[]>([]);
@@ -63,7 +63,7 @@ export default function PanelAdmin() {
 
   async function login(e: React.FormEvent) {
     e.preventDefault();
-    try { await signInWithEmailAndPassword(auth, email, password); } 
+    try { await signInWithEmailAndPassword(auth, email, password); }
     catch (error) { Swal.fire({ title: "Error", text: "Credenciales incorrectas", icon: "error", background: "#1a1a1c", color: "#fff" }); }
   }
 
@@ -107,6 +107,68 @@ export default function PanelAdmin() {
     const mesa = mesas.find((m) => m.id === mesaId);
     if (!mesa) return;
     await updateDoc(ref, { creditosDisponibles: Math.max(0, mesa.creditosDisponibles + cantidad) });
+  }
+
+  async function probarAccesoQr(numeroMesa: number) {
+    try {
+      const usuarioActual = auth.currentUser;
+      if (!usuarioActual) throw new Error("Sin sesión");
+
+      const token = await usuarioActual.getIdToken();
+
+      const respuesta = await fetch("/api/admin/credenciales-mesa", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({ numeroMesa: String(numeroMesa) }),
+      });
+
+      await Swal.fire({
+        title: "Prueba de acceso QR",
+        text: `Respuesta del servidor: HTTP ${respuesta.status}`,
+        icon: respuesta.status === 503 ? "success" : "warning",
+        background: "#1a1a1c",
+        color: "#ffffff",
+      });
+    } catch {
+      Swal.fire({
+        title: "Error",
+        text: "No se pudo verificar el acceso administrativo.",
+        icon: "error",
+        background: "#1a1a1c",
+        color: "#ffffff",
+      });
+    }
+  }
+
+  async function mostrarVistaPreviaQr(numeroMesa: number) {
+    await Swal.fire({
+      title: `Acceso Mesa ${numeroMesa}`,
+      html: `
+            <div style="text-align:center">
+                <p style="color:#eab308;font-weight:bold">
+                    VISTA PREVIA - SIN ACTIVAR
+                </p>
+                <div style="padding:24px;margin:16px auto;
+                    border:2px dashed #555;border-radius:12px">
+                    QR pendiente de generar
+                </div>
+                <p>Código de acceso de ejemplo</p>
+                <h2 style="font-size:30px;font-weight:bold;
+                    letter-spacing:8px">4826</h2>
+                <p style="color:#aaa;font-size:12px">
+                    El código real será fijo para esta mesa.
+                </p>
+            </div>
+        `,
+      confirmButtonText: "Cerrar vista previa",
+      confirmButtonColor: "#eab308",
+      background: "#1a1a1c",
+      color: "#ffffff",
+      width: "min(420px, calc(100vw - 32px))",
+    });
   }
 
   // ================== GESTIÓN DE CANCIONES Y AUTO-DJ ==================
@@ -175,7 +237,7 @@ export default function PanelAdmin() {
     const file = e.target.files?.[0];
     if (!file) return;
     if (file.size > 800000) return Swal.fire({ title: "Error", text: "Máximo 800KB.", icon: "error", background: "#1a1a1c", color: "#fff" });
-    
+
     const reader = new FileReader();
     reader.onloadend = async () => {
       try {
@@ -212,10 +274,10 @@ export default function PanelAdmin() {
   }
 
   const pendientes = canciones.filter((c) => c.estado === "pendiente");
-  
+
   return (
     <div className="min-h-screen bg-[#111113] text-white font-sans">
-      
+
       {/* NAVBAR RESTAURADA */}
       <nav className="bg-[#161618] border-b border-neutral-800 px-6 py-3 flex flex-col md:flex-row justify-between items-center gap-4 sticky top-0 z-40">
         <div className="flex items-center gap-4">
@@ -242,7 +304,7 @@ export default function PanelAdmin() {
             <span className="text-neutral-700">|</span>
             <span className="flex items-center gap-2 text-neutral-300">🪑 <strong className="text-white">{mesas.filter(m => m.creditosDisponibles > 0).length}</strong> mesas con saldo</span>
           </div>
-          
+
           <div className="flex items-center gap-4">
             <div className="text-right hidden sm:block">
               <p className="text-sm font-bold text-white">Gerencia / Dj Master</p>
@@ -259,10 +321,10 @@ export default function PanelAdmin() {
       </nav>
 
       <div className="p-6 max-w-[1600px] mx-auto grid grid-cols-1 lg:grid-cols-12 gap-6">
-        
+
         {/* COLUMNA IZQUIERDA */}
         <div className="lg:col-span-4 flex flex-col gap-4">
-          
+
           {/* Módulo Mesas */}
           {/* Módulo Mesas */}
           <div className="bg-[#161618] border border-neutral-800 rounded-2xl p-6 flex flex-col max-h-[45vh]">
@@ -301,16 +363,30 @@ export default function PanelAdmin() {
                         )}
                       </div>
                     </div>
-                    
+
                     <div className="flex items-center gap-4">
                       {/* Controles de saldo estilo outline */}
+                      <button
+                        onClick={() => probarAccesoQr(m.numero)}
+                        className="text-xs text-yellow-500 hover:text-yellow-400"
+                        title="Probar autorización para generar QR"
+                      >
+                        Probar QR
+                      </button>
+                      <button
+                        onClick={() => mostrarVistaPreviaQr(m.numero)}
+                        className="text-xs text-neutral-400 hover:text-yellow-500"
+                        title="Vista previa del acceso a mesa"
+                      >
+                        Vista previa
+                      </button>
                       <div className="flex items-center border border-neutral-700 rounded-lg overflow-hidden bg-transparent">
                         <button onClick={() => ajustarCreditos(m.id, -1)} className="px-3 py-2 text-neutral-400 hover:text-white hover:bg-neutral-800 transition-colors border-r border-neutral-700 font-bold">−</button>
                         <span className="px-4 py-2 font-bold text-white min-w-[3rem] text-center">{m.creditosDisponibles}</span>
                         <button onClick={() => ajustarCreditos(m.id, 1)} className="px-3 py-2 text-neutral-400 hover:text-white hover:bg-neutral-800 transition-colors border-l border-neutral-700 font-bold">+</button>
                       </div>
                       {/* Botón Eliminar (Papelera) */}
-                      <button 
+                      <button
                         onClick={() => eliminarMesa(m.id, m.numero)}
                         title="Eliminar Mesa"
                         className="text-neutral-500 hover:text-red-500 transition-colors p-1"
@@ -375,10 +451,10 @@ export default function PanelAdmin() {
               </h2>
               <p className="text-xs text-neutral-400 mt-1">{pendientes.length} canciones pendientes</p>
             </div>
-            
+
             <div className="flex items-center gap-3">
-              <button 
-                onClick={toggleAutoDj} 
+              <button
+                onClick={toggleAutoDj}
                 className={`px-4 py-2 rounded-lg text-sm font-bold border transition-all flex items-center gap-2 ${autoDjActivo ? 'bg-purple-500/20 text-purple-400 border-purple-500/30 shadow-[0_0_15px_rgba(168,85,247,0.2)]' : 'bg-neutral-800 text-neutral-400 border-neutral-700'}`}
               >
                 🤖 AUTO-DJ {autoDjActivo ? 'ON' : 'OFF'}
@@ -401,7 +477,7 @@ export default function PanelAdmin() {
                   {canciones.map((c, index) => {
                     const isRepro = c.estado === "reproducida";
                     const isError = c.estado === "error";
-                    
+
                     return (
                       <div key={c.id} className="flex items-center justify-between p-3 border-b border-neutral-800/50 hover:bg-[#222225] group transition-colors">
                         <div className="flex items-center gap-3">
@@ -419,7 +495,7 @@ export default function PanelAdmin() {
                             {isRepro && <span className="inline-block border border-emerald-500/30 text-emerald-400 bg-emerald-500/10 text-[9px] uppercase font-bold tracking-wider px-1.5 py-0.5 rounded mb-1">✓ reproducida</span>}
                             {isError && <span className="inline-block border border-red-500/30 text-red-400 bg-red-500/10 text-[9px] uppercase font-bold tracking-wider px-1.5 py-0.5 rounded mb-1">✕ error</span>}
                             {!isRepro && !isError && <span className="inline-block border border-blue-500/30 text-blue-400 bg-blue-500/10 text-[9px] uppercase font-bold tracking-wider px-1.5 py-0.5 rounded mb-1">⏳ pendiente</span>}
-                            
+
                             <p className={`text-xs font-bold ${c.mesaId === 'DJ' ? 'text-purple-400' : 'text-neutral-300'}`}>
                               {c.mesaId === 'DJ' || c.mesaId === 'Auto-DJ' ? c.mesaId : `Mesa ${c.mesaId}`}
                             </p>

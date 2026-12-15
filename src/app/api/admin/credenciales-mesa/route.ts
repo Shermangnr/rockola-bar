@@ -1,6 +1,7 @@
 
 import { NextRequest, NextResponse } from "next/server";
 import { verificarAdministrador } from "@/lib/autorizacionAdmin";
+import { crearCredencialesMesa } from "@/lib/credencialesMesa";
 
 export async function POST(request: NextRequest) {
     const autorizacion = request.headers.get("authorization");
@@ -59,7 +60,6 @@ export async function POST(request: NextRequest) {
 
         const contenido = Buffer.concat(partes).toString("utf8");
 
-
         datos = JSON.parse(contenido);
     } catch {
         return NextResponse.json(
@@ -87,9 +87,43 @@ export async function POST(request: NextRequest) {
         );
     }
 
+    // No habilitar hasta disponer del flujo administrativo de entrega.
+    const generacionHabilitada = false;
 
-    return NextResponse.json(
-        { error: "Generación de credenciales aún no habilitada" },
-        { status: 503 }
-    );
+    if (!generacionHabilitada) {
+        return NextResponse.json(
+            { error: "Generación de credenciales aún no habilitada" },
+            { status: 503 }
+        );
+    }
+
+    try {
+        const credenciales = await crearCredencialesMesa(numeroMesa);
+
+        return NextResponse.json(
+            { numeroMesa, ...credenciales },
+            {
+                status: 201,
+                headers: { "Cache-Control": "no-store" }
+            }
+        );
+    } catch (error) {
+        const mensaje = error instanceof Error ? error.message : "";
+
+        if (mensaje === "MESA_NO_EXISTE" ||
+            mensaje === "ACCESO_YA_EXISTE") {
+            return NextResponse.json(
+                { error: mensaje },
+                { status: 409 }
+            );
+        }
+
+        console.error("Error al generar credenciales de mesa");
+
+        return NextResponse.json(
+            { error: "No se pudieron generar las credenciales" },
+            { status: 500 }
+        );
+    }
+
 }
