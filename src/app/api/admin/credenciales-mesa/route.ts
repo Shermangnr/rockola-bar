@@ -33,14 +33,32 @@ export async function POST(request: NextRequest) {
     let datos: unknown;
 
     try {
-        const contenido = await request.text();
 
-        if (Buffer.byteLength(contenido, "utf8") > 1024) {
-            return NextResponse.json(
-                { error: "Solicitud demasiado grande" },
-                { status: 413 }
-            );
+        const reader = request.body?.getReader();
+        if (!reader) throw new Error("CUERPO_VACIO");
+
+        const partes: Uint8Array[] = [];
+        let totalBytes = 0;
+
+        while (true) {
+            const { done, value } = await reader.read();
+            if (done) break;
+
+            totalBytes += value.byteLength;
+
+            if (totalBytes > 1024) {
+                await reader.cancel();
+                return NextResponse.json(
+                    { error: "Solicitud demasiado grande" },
+                    { status: 413 }
+                );
+            }
+
+            partes.push(value);
         }
+
+        const contenido = Buffer.concat(partes).toString("utf8");
+
 
         datos = JSON.parse(contenido);
     } catch {
