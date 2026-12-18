@@ -2,6 +2,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { verificarAdministrador } from "@/lib/autorizacionAdmin";
 import { crearCredencialesMesa } from "@/lib/credencialesMesa";
+import { crearEnlaceMesa } from "@/lib/enlaceMesa";
 
 export async function POST(request: NextRequest) {
     const autorizacion = request.headers.get("authorization");
@@ -98,10 +99,25 @@ export async function POST(request: NextRequest) {
     }
 
     try {
+        const origenPublico = process.env.ROCKOLA_PUBLIC_URL;
+
+        if (!origenPublico) {
+            return NextResponse.json(
+                { error: "URL pública no configurada" },
+                { status: 503 }
+            );
+        }
+
         const credenciales = await crearCredencialesMesa(numeroMesa);
 
+        const enlace = crearEnlaceMesa(
+            numeroMesa,
+            credenciales.token,
+            origenPublico
+        );
+
         return NextResponse.json(
-            { numeroMesa, ...credenciales },
+            { numeroMesa, enlace, ...credenciales },
             {
                 status: 201,
                 headers: { "Cache-Control": "no-store" }
