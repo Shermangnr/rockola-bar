@@ -108,6 +108,24 @@ export async function POST(request: NextRequest) {
             );
         }
 
+        try {
+            const url = new URL(origenPublico);
+
+            if (
+                url.protocol !== "https:" ||
+                !url.hostname ||
+                url.username ||
+                url.password
+            ) {
+                throw new Error("URL_INVALIDA");
+            }
+        } catch {
+            return NextResponse.json(
+                { error: "URL pública inválida o sin HTTPS" },
+                { status: 503 }
+            );
+        }
+
         const credenciales = await crearCredencialesMesa(numeroMesa);
 
         const enlace = crearEnlaceMesa(
