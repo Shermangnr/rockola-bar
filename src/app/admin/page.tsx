@@ -5,6 +5,7 @@ import { collection, query, onSnapshot, doc, updateDoc, deleteDoc, writeBatch, o
 import { signInWithEmailAndPassword, onAuthStateChanged, signOut, User } from "firebase/auth";
 import { auth, db } from "@/lib/firebase";
 import Swal from "sweetalert2";
+import QRCode from "qrcode";
 
 interface Mesa { id: string; numero: number; creditosDisponibles: number; }
 interface Cancion { id: string; titulo: string; artista: string; genero: string; mesaId: string; estado: "pendiente" | "reproducida" | "error"; creadaEn: any; }
@@ -144,16 +145,41 @@ export default function PanelAdmin() {
   }
 
   async function mostrarVistaPreviaQr(numeroMesa: number) {
+    const contenidoPrueba = `ROCKOLA-DEMO-MESA-${numeroMesa}`;
+
+    const imagenQr = await QRCode.toDataURL(contenidoPrueba, {
+      width: 220,
+      margin: 2,
+      errorCorrectionLevel: "H",
+      color: {
+        dark: "#000000",
+        light: "#ffffff",
+      },
+    });
     await Swal.fire({
       title: `Acceso Mesa ${numeroMesa}`,
       html: `
             <div style="text-align:center">
+                <img
+                  src="/logo-la-oficina.jpg"
+                  alt="Logo La Oficina"
+                  style="width:76px;height:76px;object-fit:contain;
+                  margin:0 auto 12px;border-radius:50%"
+                />
+                <p style="color:#eab308;font-weight:bold;
+                  letter-spacing:2px;margin-bottom:10px">
+                  LA OFICINA
+                </p>
                 <p style="color:#eab308;font-weight:bold">
                     VISTA PREVIA - SIN ACTIVAR
                 </p>
-                <div style="padding:24px;margin:16px auto;
-                    border:2px dashed #555;border-radius:12px">
-                    QR pendiente de generar
+                <div style="margin:16px auto;text-align:center">
+                  <img
+                    src="${imagenQr}"
+                    alt="QR de demostración de Mesa ${numeroMesa}"
+                    style="width:220px;max-width:100%;
+                    margin:auto;border-radius:12px"
+                  />
                 </div>
                 <p>Código de acceso de ejemplo</p>
                 <h2 style="font-size:30px;font-weight:bold;
