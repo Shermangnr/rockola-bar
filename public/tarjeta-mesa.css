@@ -1,0 +1,58 @@
+@page {
+    size: 90mm 130mm;
+    margin: 0;
+}
+
+* {
+    box-sizing: border-box;
+}
+
+body {
+    margin: 0;
+    font-family: Arial, sans-serif;
+}
+
+.tarjeta {
+    width: 90mm;
+    height: 130mm;
+    padding: 8mm 5mm;
+    background: #141416;
+    color: white;
+    text-align: center;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: space-between;
+    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact;
+}
+
+.logo {
+    width: 19mm;
+    height: 19mm;
+    object-fit: contain;
+    border-radius: 50%;
+}
+
+.tarjeta h1, .tarjeta strong {
+    color: #eab308;
+}
+
+.tarjeta h1 { margin: 0; font-size: 22px; }
+.tarjeta h2 { margin: 0; font-size: 26px; }
+.tarjeta p { margin: 0; font-size: 12px; }
+.tarjeta small { color: #bbbbbb; }
+.tarjeta strong { font-size: 32px; letter-spacing: 7px; }
+
+.qr {
+    width: 55mm;
+    height: 55mm;
+    background: white;
+    padding: 3mm;
+    border-radius: 3mm;
+}
+
+.tarjeta footer {
+    font-size: 10px;
+    color: #eab308;
+}

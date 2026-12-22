@@ -6,6 +6,7 @@ import { signInWithEmailAndPassword, onAuthStateChanged, signOut, User } from "f
 import { auth, db } from "@/lib/firebase";
 import Swal from "sweetalert2";
 import QRCode from "qrcode";
+import { abrirTarjetaMesa } from "@/lib/imprimirTarjetaMesa";
 
 interface Mesa { id: string; numero: number; creditosDisponibles: number; }
 interface Cancion { id: string; titulo: string; artista: string; genero: string; mesaId: string; estado: "pendiente" | "reproducida" | "error"; creadaEn: any; }
@@ -195,6 +196,39 @@ export default function PanelAdmin() {
       color: "#ffffff",
       width: "min(420px, calc(100vw - 32px))",
     });
+  }
+
+  async function imprimirTarjetaDemo(numeroMesa: number) {
+    try {
+      const imagenQr = await QRCode.toDataURL(
+        `ROCKOLA-DEMO-MESA-${numeroMesa}`,
+        { width: 300, margin: 2, errorCorrectionLevel: "H" }
+      );
+
+      const abierta = abrirTarjetaMesa(
+        numeroMesa,
+        imagenQr,
+        "4826"
+      );
+
+      if (!abierta) {
+        await Swal.fire({
+          title: "Ventana bloqueada",
+          text: "Permite las ventanas emergentes para localhost.",
+          icon: "warning",
+          background: "#1a1a1c",
+          color: "#ffffff",
+        });
+      }
+    } catch {
+      await Swal.fire({
+        title: "Error",
+        text: "No se pudo preparar la tarjeta.",
+        icon: "error",
+        background: "#1a1a1c",
+        color: "#ffffff",
+      });
+    }
   }
 
   // ================== GESTIÓN DE CANCIONES Y AUTO-DJ ==================
@@ -405,6 +439,13 @@ export default function PanelAdmin() {
                         title="Vista previa del acceso a mesa"
                       >
                         Vista previa
+                      </button>
+                      <button
+                        onClick={() => imprimirTarjetaDemo(m.numero)}
+                        className="text-xs text-yellow-500 hover:text-yellow-400"
+                        title="Abrir tarjeta de demostración"
+                      >
+                        Imprimir
                       </button>
                       <div className="flex items-center border border-neutral-700 rounded-lg overflow-hidden bg-transparent">
                         <button onClick={() => ajustarCreditos(m.id, -1)} className="px-3 py-2 text-neutral-400 hover:text-white hover:bg-neutral-800 transition-colors border-r border-neutral-700 font-bold">−</button>
